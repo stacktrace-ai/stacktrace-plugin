@@ -23,7 +23,7 @@ from test_plugin import Stubs, isolated
 ROOT = Path(__file__).resolve().parents[1]
 #: A token in the shape of a real one, made up for these tests.
 TOKEN = "stk_test_4f0c7a8e1b2c4d3e8f90"
-PIN = "stacktrace-cli==0.29.0"
+PIN = "stacktrace-cli==0.34.1"
 INSTALL = "uv tool install --quiet --compile-bytecode"
 DECIDING = ("PreToolUse", "UserPromptExpansion", "UserPromptSubmit")
 #: The Cowork zip's own files. Each hook in it calls one of the two wrappers.
