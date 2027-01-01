@@ -126,7 +126,7 @@ The `release-stacktrace-plugin` skill in `.agents/skills/` runs these steps. `.c
 
 1. Select a candidate commit from `main` with a new runtime release version in `plugin.json`.
 2. Run the repository tests, strict Claude validation, and native installation checks against the supported published CLI.
-3. Tag the tested commit with its plugin version.
+3. Start the `Tag release` workflow with the tested commit. It tags the commit with its plugin version.
 4. Open a promotion PR that changes only the marketplace source `sha` and necessary release documentation.
 5. Merge that PR to make the release available to marketplace installations and updates.
 
