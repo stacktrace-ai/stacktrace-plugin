@@ -11,8 +11,9 @@ The production marketplace pins this repository by an exact commit SHA ([ADR-001
 A merge to `main` does not release anything. A release is the promotion PR
 that moves the pin to a tested, tagged commit.
 
-`scripts/validate_plugin.py` enforces the shape of the pin. No workflow gates
-the tag or the release, so this skill does the checks that a workflow cannot.
+`scripts/validate_plugin.py` enforces the shape of the pin.
+`.github/workflows/tag-release.yml` runs the repository checks and makes the tag.
+It does not do the native installation checks, so this skill does them first.
 
 **Announce at start:** "I'm using the release-stacktrace-plugin skill to cut a
 new plugin release."
@@ -53,7 +54,6 @@ Stop and ask if a check fails. Do not "fix" a dirty tree or an out-of-date
 `main` automatically. Both are signs of work in progress.
 
 ```bash
-git rev-parse --abbrev-ref HEAD                    # must be main
 git status --porcelain                             # must be empty
 git fetch --tags origin main
 test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
@@ -189,6 +189,10 @@ gh pr create --title "release: <version>" --body "Release prep for plugin <versi
 - After merge: validate the merged commit, tag \`v<version>\`, then open the promotion PR."
 ```
 
+In a Claude Code cloud session, open the PR with the built-in GitHub tools.
+The session's GitHub proxy blocks `gh pr`, which uses GraphQL. This also applies
+to the promotion PR in Step 7.
+
 Give the user the PR URL. **Stop here.** The user reviews and merges it.
 
 ### Step 5. Validate the candidate
@@ -318,15 +322,26 @@ outside this procedure could have installed it.
 
 Tag only after the user confirms that the candidate passed Step 5.
 
-Tag the `<candidate>` SHA from Step 5, not a fresh lookup. A fresh lookup
+Use the `<candidate>` SHA from Step 5, not a fresh lookup. A fresh lookup
 could name an untested commit if `main` moved since Step 5.
 
+Start the workflow that makes the tag. Do not push a tag. The workflow refuses
+a commit that is not on `main`, a version that has a tag, and a version that
+has no notes file.
+
 ```bash
-git tag v<version> "<candidate>"
-git push origin v<version>
+repo=stacktrace-ai/stacktrace-plugin
+run_id=$(gh api -X POST "repos/$repo/actions/workflows/tag-release.yml/dispatches" \
+  -f ref=main -f "inputs[commit]=<candidate>" -F return_run_details=true --jq .workflow_run_id)
+until [ "$(gh api "repos/$repo/actions/runs/$run_id" --jq .status)" = completed ]; do sleep 5; done
+gh api "repos/$repo/actions/runs/$run_id" --jq '.conclusion + " " + .html_url'   # must print success
+git fetch --tags origin
+test "$(git rev-parse "v<version>^{commit}")" = "<candidate>"
 ```
 
-Never move or delete a pushed release tag.
+If the run fails, no tag exists. Show the user the run URL.
+
+Never move or delete a release tag.
 
 ### Step 7. Promotion PR
 
@@ -414,12 +429,15 @@ rm -rf "$probe"
 Then create the GitHub Release from the notes file at the tag:
 
 ```bash
+set -e
+repo=stacktrace-ai/stacktrace-plugin
 notes=$(mktemp)
 git show "v<version>:docs/releases/v<version>.md" > "$notes"
-gh release create v<version> --repo stacktrace-ai/stacktrace-plugin \
-  --verify-tag --title "<version> — <theme>" --notes-file "$notes"
+gh api "repos/$repo/git/ref/tags/v<version>" --jq .ref      # must exist, or GitHub makes a tag on main
+gh api -X POST "repos/$repo/releases" -f tag_name=v<version> \
+  -f name="<version> — <theme>" -F body=@"$notes" --jq .html_url
 rm "$notes"
-gh release view v<version> --repo stacktrace-ai/stacktrace-plugin --json name,tagName
+gh api "repos/$repo/releases/tags/v<version>" --jq '.name, .tag_name'
 ```
 
 If any step fails, show the failing output. Do not guess the cause.
